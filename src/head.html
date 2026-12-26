@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ff6a00">
+<title>เกมรถแข่งฮอตวิลล์ 3D — Hot Stunt Tracks 3D (2P) · ลูกรางส้ม ลูปตีลังกา ท่อหมุน โค้งชัน</title>
+<link rel="icon" href="data:,">
+<link rel="manifest" id="mf">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#2a1a4a;font-family:"Noto Sans Thai","Thonburi","Leelawadee UI","Segoe UI",Tahoma,sans-serif;touch-action:none;overscroll-behavior:none;position:fixed;inset:0;color:#fff6ec}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hidden{display:none!important}
+button{font-family:inherit;touch-action:manipulation;cursor:pointer;border:none;outline:none;color:inherit}
+input{font-family:inherit}
+/* ---------- start menu: only #mScroll scrolls; footer with online buttons is pinned ---------- */
+#menu{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(20,8,40,.05),rgba(20,8,40,.35))}
+#mTop{flex:0 0 auto;text-align:center;padding:calc(6px + env(safe-area-inset-top)) 8px 4px;text-shadow:0 2px 8px #000c}
+#mTop h1{margin:0;font-size:22px;line-height:1.15;font-weight:900}
+#mTop h1 b{color:#ffb02e}
+#mTop .sub{font-size:12px;font-weight:700;opacity:.95}
+#panel{flex:1 1 0;min-height:0;margin:4px 6px calc(6px + env(safe-area-inset-bottom));background:#2b1650f2;border-radius:18px;padding:6px 8px 7px;display:flex;flex-direction:column;gap:5px;overflow:hidden;box-shadow:0 6px 26px #0008;border:2px solid #ff8a1f66}
+#tabs{display:flex;background:#180a30;border-radius:11px;padding:3px;gap:3px;flex:0 0 auto}
+#tabs button{flex:1;background:none;border-radius:8px;padding:6px 2px;font-weight:800;font-size:12.5px;color:#d8b8ff;white-space:nowrap}
+#tabs button.on{background:#ff6a00;color:#fff}
+#mScroll{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:thin}
+.gh{font-size:12px;font-weight:900;margin:2px 2px 4px;color:#ffd35c}
+.gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.card{background:#43246e;border:2.5px solid transparent;border-radius:12px;padding:4px 3px 5px;font-size:11.5px;font-weight:800;line-height:1.2;text-align:center;touch-action:pan-y;min-height:62px}
+.card .em{font-size:28px;display:block;line-height:1.25}
+.card small{display:block;font-size:10px;color:#e0c8ff;font-weight:700}
+.card.on{border-color:#ffd54a;background:#7a3a12}
+.abil{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;font-size:11.5px}
+.abil div{background:#43246e;border-radius:8px;padding:4px 7px;line-height:1.3}
+.abil b{color:#ffe082}
+#mFoot{flex:0 0 auto;display:flex;flex-direction:column;gap:5px;padding-top:3px;border-top:2px solid #ffffff14}
+.row{display:flex;gap:6px}
+.row button{flex:1;border-radius:12px;font-weight:900;white-space:nowrap}
+.big{padding:9px 4px;font-size:15px;background:#1f8a4c;color:#fff;box-shadow:0 3px 0 #0005}
+.sm{padding:8px 3px;font-size:13.5px;background:#5a3a8a}
+.sm.or{background:#e07b16;color:#fff;box-shadow:0 3px 0 #0005}
+.sm.re{background:#a83232}
+#bTut{background:#6a3fb5}
+#selInfo{font-size:11px;font-weight:800;text-align:center;color:#ffe3c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:720px) and (orientation:portrait){#mTop h1{font-size:19px}#panel{gap:4px}.card{min-height:54px}.card .em{font-size:24px}}
+body.land #mTop{padding:2px 8px 1px}body.land #mTop h1{font-size:16px}body.land #mTop .sub{display:none}
+body.land #panel{margin:2px 6px calc(3px + env(safe-area-inset-bottom));padding:4px 7px 5px;gap:3px}
+body.land #tabs button{padding:3px 2px;font-size:12px}
+body.land #mFoot{flex-direction:row;gap:6px}body.land #mFoot .row{flex:1}
+body.land .big{padding:6px 4px;font-size:13.5px}body.land .sm{padding:6px 3px;font-size:12.5px}
+body.land #selInfo{display:none}
+body.land .card{min-height:50px}.land .card .em{font-size:22px}
+.cats{display:flex;gap:4px;overflow-x:auto;touch-action:pan-x;padding:1px 0 5px;scrollbar-width:none}
+.cat{flex:0 0 auto;background:#43246e;border-radius:10px;padding:5px 9px;font-weight:800;font-size:11.5px;white-space:nowrap;color:#f0d8ff}
+.cat.on{background:#ff6a00;color:#fff}
+/* overlays */
+.ov{position:fixed;inset:0;z-index:50;background:#140826b8;display:flex;align-items:center;justify-content:center;padding:10px}
+.box{background:#341a5c;border-radius:18px;padding:14px;width:min(94vw,440px);max-height:94vh;overflow:auto;text-align:center;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 30px #000a;border:2px solid #ff8a1f66}
+.box h2{margin:0;font-size:21px}
+.box .sub{font-size:13px;font-weight:700;color:#f0d8ff}
+.box button{border-radius:12px;padding:9px;font-weight:900;font-size:15px}
+.box .big{background:#1f8a4c}.box .sm{background:#5a3a8a}.box .sm.re{background:#a83232}.box .sm.or{background:#e07b16}
+.code{font-size:40px;font-weight:900;letter-spacing:8px;color:#ffd54a}
+#codeIn{font-size:30px;text-align:center;letter-spacing:8px;border-radius:12px;border:2px solid #8a5ac0;background:#180a30;color:#fff;padding:6px;width:100%;text-transform:uppercase}
+.err{color:#ff8a80;font-weight:800;font-size:13px;min-height:16px}
+.ros{display:flex;flex-direction:column;gap:4px;font-weight:800;font-size:14px}
+.ros div{background:#4a2a78;border-radius:9px;padding:4px 8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffb300;margin-right:4px}.dot.ok{background:#3ddc97}.dot.bad{background:#ff5252}
+#tutOv .box{text-align:left}#tutOv li{margin:3px 0;font-size:14px;font-weight:700;line-height:1.35}
+/* track builder */
+#buildOv{position:fixed;inset:0;z-index:45;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end}
+#bTop{position:absolute;left:0;right:0;top:calc(6px + env(safe-area-inset-top));text-align:center;font-weight:900;text-shadow:0 2px 6px #000;pointer-events:none}
+#bTop h2{margin:0;font-size:18px}
+#bInfo{font-size:12px}
+#bPanel{pointer-events:auto;margin:0 6px calc(6px + env(safe-area-inset-bottom));background:#2b1650f2;border:2px solid #ff8a1f88;border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:5px}
+#bPieces{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+#bPieces button{background:#ff6a00;border-radius:10px;padding:5px 1px;font-weight:900;font-size:11px;line-height:1.15;box-shadow:0 3px 0 #0005;min-height:46px}
+#bPieces button span{display:block;font-size:19px}
+#bList{display:flex;gap:3px;overflow-x:auto;touch-action:pan-x;min-height:24px;font-size:15px;align-items:center;background:#180a30;border-radius:8px;padding:2px 5px;white-space:nowrap}
+#bList i{font-style:normal}
+#bActs{display:flex;gap:5px}
+#bActs button{flex:1;border-radius:11px;padding:8px 2px;font-weight:900;font-size:13.5px;background:#5a3a8a}
+#bActs #bPlay{flex:2;background:#1f8a4c;font-size:15px}
+body.land #bPieces button{min-height:38px;padding:3px 1px}
+body.land #bPanel{padding:4px}
+/* ---------- HUD panes ---------- */
+#hud{position:fixed;inset:0;z-index:20;pointer-events:none}
+.pane{position:absolute;overflow:hidden;pointer-events:none}
+.pane .top{position:absolute;left:6px;top:calc(5px + env(safe-area-inset-top));background:#1a0a30cc;border-radius:12px;padding:4px 8px;font-weight:900;font-size:12px;line-height:1.35;min-width:140px;max-width:62%}
+.pane .top .role{font-size:13px;color:#ffe082}
+.pane .spd{font-size:20px;color:#fff}
+.pane .spd small{font-size:11px}
+.bar{display:flex;align-items:center;gap:4px;font-size:11px}
+.bar i{font-style:normal;width:22px}
+.bar u{flex:1;height:7px;background:#ffffff26;border-radius:4px;overflow:hidden;text-decoration:none;min-width:60px}
+.bar u b{display:block;height:100%;width:50%;background:#3ddc97;border-radius:4px}
+.pane .btns{position:absolute;inset:0;pointer-events:none}
+.bt{position:absolute;pointer-events:auto;border-radius:16px;background:rgba(40,20,70,.78);border:2.5px solid #ffffff55;font-weight:900;font-size:14px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;color:#fff;touch-action:none;padding:2px}
+.bt.on,.bt.press{filter:brightness(1.5);border-color:#ffd54a}
+.bt.thr{right:10px;bottom:calc(96px + env(safe-area-inset-bottom));width:84px;height:78px;background:rgba(31,138,76,.88);font-size:17px}
+.bt.brk{right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:84px;height:78px;background:rgba(168,50,50,.88);font-size:17px}
+.bt.nit{right:102px;bottom:calc(10px + env(safe-area-inset-bottom));width:76px;height:70px;background:rgba(0,131,200,.9);font-size:14px}
+.bt.ll{left:10px;bottom:calc(14px + env(safe-area-inset-bottom));width:76px;height:76px;background:rgba(224,123,22,.9);font-size:30px}
+.bt.rr{left:94px;bottom:calc(14px + env(safe-area-inset-bottom));width:76px;height:76px;background:rgba(224,123,22,.9);font-size:30px}
+.bt.cam{right:8px;top:calc(6px + env(safe-area-inset-top));width:auto;padding:0 8px;height:36px;font-size:13px;border-radius:11px}
+.bt.pau{right:118px;top:calc(6px + env(safe-area-inset-top));width:44px;height:36px;font-size:18px;border-radius:11px}
+.bt.flp{right:168px;top:calc(6px + env(safe-area-inset-top));width:auto;padding:0 8px;height:36px;font-size:13px;border-radius:11px;display:none}
+.pane.p2 .bt.flp{display:flex}
+.pane .toast{position:absolute;left:50%;transform:translateX(-50%);bottom:32%;background:#1a0a30cc;border-radius:12px;padding:5px 12px;font-weight:900;font-size:14px;white-space:nowrap;opacity:0;transition:opacity .25s;max-width:92%;overflow:hidden}
+.pane .toast.show{opacity:1}
+.pane .cd{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:84px;font-weight:900;color:#ffd54a;text-shadow:0 4px 0 #000,0 0 20px #ff6a00;display:none}
+.pane .camName{position:absolute;right:8px;top:calc(46px + env(safe-area-inset-top));font-size:11px;font-weight:900;background:#1a0a30aa;border-radius:8px;padding:2px 6px}
+.pane .pl{position:absolute;left:8px;bottom:calc(96px + env(safe-area-inset-bottom));font-weight:900;font-size:13px;text-shadow:0 1px 4px #000;display:none}
+body.split .pane .pl{display:block}
+body.split .pane .top{font-size:10.5px;min-width:120px;padding:3px 6px}
+body.split .pane .spd{font-size:16px}
+body.split .bt{font-size:12px}
+body.split .bt.thr,body.split .bt.brk{width:68px;height:58px;font-size:14px}
+body.split .bt.thr{bottom:calc(72px + env(safe-area-inset-bottom))}
+body.split .bt.nit{right:84px;width:60px;height:54px}
+body.split .bt.ll,body.split .bt.rr{width:60px;height:60px;font-size:24px}
+body.split .bt.rr{left:76px}
+body.split .pane .cd{font-size:56px}
+#tutBox{position:fixed;left:50%;transform:translateX(-50%);top:22%;z-index:35;background:#2a1a55e6;border:3px solid #ffd54a;border-radius:14px;padding:8px 14px;font-weight:900;font-size:15px;max-width:90vw;text-align:center;pointer-events:none;display:none}
+#flash{position:fixed;inset:0;pointer-events:none;background:#fff3d0;opacity:0;z-index:30}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud"></div><div id="flash"></div><div id="tutBox"></div>
+<div id="menu">
+  <div id="mTop"><h1>🏎️ <b>Hot Stunt Tracks</b> 3D (2P)</h1><div class="sub">เกมรถแข่งฮอตวิลล์ 3D · ลูกรางส้ม ลูปตีลังกา ท่อหมุน โค้งชัน! · 1–4 คน</div></div>
+  <div id="panel">
+    <div id="tabs"><button data-t="car" class="on">🏎️ รถของเล่น</button><button data-t="trk">🧡 ลูกราง</button><button data-t="how">📖 วิธีเล่น</button></div>
+    <div id="mScroll"><div id="grid"></div></div>
+    <div id="selInfo"></div>
+    <div id="mFoot">
+      <div class="row"><button class="big" id="bTut">🎓 คนเล่นมือใหม่</button><button class="big" id="b1p">🧍 เล่น 1 คน</button><button class="big" id="b2p" style="background:#c2410c">👫 2 คนจอเดียว</button></div>
+      <div class="row"><button class="sm or" id="bMake">🌐 สร้างห้องออนไลน์</button><button class="sm or" id="bJoin">🔑 ใส่รหัสห้อง</button></div>
+    </div>
+  </div>
+</div>
+<div id="buildOv" class="hidden">
+  <div id="bTop"><h2>🛠️ ต่อรางเอง · Track Builder</h2><div id="bInfo"></div></div>
+  <div id="bPanel">
+    <div id="bList"></div>
+    <div id="bPieces"></div>
+    <div id="bActs"><button id="bUndo">↩️ ลบชิ้นล่าสุด</button><button id="bClear">🗑️ ล้าง</button><button id="bBack">🏠 เมนู</button><button id="bPlay">🏁 ลงแข่งบนรางนี้เลย!</button></div>
+  </div>
+</div>
+<div class="ov hidden" id="tutOv"><div class="box"><h2>🎓 วิธีเล่นสำหรับมือใหม่</h2><ul>
+<li>🏎️ กด <b>↑ เร่ง</b> ค้างไว้ รถจะวิ่งเองบนลูกรางส้ม (ปล่อยได้ รถยังวิ่งต่อ)</li>
+<li>⬅️ ➡️ กด <b>ซ้าย / ขวา</b> เปลี่ยนเลนบนรางกว้าง ๆ เพื่อเข้าราง <b>⚡ บูสต์</b> และแซงคู่แข่ง</li>
+<li>⚡ กด <b>ไนโตร</b> เพื่อพุ่งเร็วเป็นพิเศษ · <b>↓ เบรก</b> เพื่อชะลอ</li>
+<li>🔄 <b>ลูปตีลังกา</b> รถจะวิ่งกลับหัวรอบลูป · 🌀 <b>ท่อหมุน</b> รถหมุนเกลียว · 🚀 <b>แรมป์</b> กระโดดข้ามช่องว่าง</li>
+<li>🎥 กด <b>มุมกล้อง</b> สลับ ไล่ตามหลัง / กระโปรงหน้ารถ / มุมกว้าง</li>
+<li>🛠️ <b>ต่อรางเอง</b> แตะชิ้นรางให้ต่อกัน แล้วกด <b>🏁 ลงแข่งบนรางนี้เลย!</b></li>
+<li>🏁 แข่ง 3 รอบ ใครเข้าเส้นชัยก่อนชนะ!</li>
+</ul><button class="big" id="tutClose">เข้าใจแล้ว ไปแข่งกัน!</button></div></div>
+<div class="ov hidden" id="joinOv"><div class="box"><h2>🔑 เข้าห้องเพื่อน</h2><div class="sub">ใส่รหัสห้อง 4 ตัว · Room Code</div><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><div class="err" id="joinErr"></div><button class="big" id="joinGo">เข้าห้อง</button><button class="sm re" id="joinX">ปิด</button></div></div>
+<div class="ov hidden" id="lobby"><div class="box"><div class="sub"><span class="dot" id="netDot"></span>รหัสห้อง · Room Code (2–4 คน)</div><div class="code" id="lbCode">----</div>
+  <div class="row"><button class="sm or" id="lbCopy">📋 คัดลอกรหัส</button><button class="sm or" id="lbLink">🔗 แชร์ลิงก์</button></div>
+  <div class="ros" id="lbRos"></div><div class="sub" id="lbInfo"></div><div class="err" id="lbMsg"></div>
+  <button class="big" id="lbGo">🚀 เริ่มแข่ง!</button><button class="sm re" id="lbLeave">🚪 ออกจากห้อง</button></div></div>
+<div class="ov hidden" id="pauseOv"><div class="box"><h2>⏸ พักก่อนนะ</h2><div class="sub" id="pInfo"></div><button class="big" id="pGo">▶ เล่นต่อ</button><button class="sm" id="pFlip">🔄 หมุนจอ P2</button><button class="sm re" id="pMenu">🏠 เมนูหลัก</button></div></div>
+<div class="ov hidden" id="endOv"><div class="box"><h2 id="endTitle">🏁 จบการแข่ง</h2><div class="sub" id="endInfo"></div><button class="big" id="endAgain">🔁 แข่งอีกครั้ง</button><button class="sm re" id="endMenu">🏠 เมนูหลัก</button></div></div>
+<div class="ov hidden" id="rjOv"><div class="box"><h2>🔄 กำลังกลับเข้าห้อง</h2><div class="code" id="rjCode"></div><div class="sub">รอแป๊บนะ เดี๋ยวได้แข่งกับเพื่อนต่อ ไม่ต้องใส่รหัส</div><button class="sm re" id="rjCancel">ยกเลิก (กลับเมนู)</button></div></div>

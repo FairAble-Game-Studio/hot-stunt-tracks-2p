@@ -1,0 +1,6 @@
+test/*.png
+test/probe.py
+test/close_search.py
+test/dbg.py
+test/smoke.py
+test/patch_test.py
