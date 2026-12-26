@@ -25,8 +25,8 @@ function resetRace(trackIdx, humans) {
     const h = humans.find((x) => x.i === i);
     if (h) { def = h.car; human = h.slot; }
     else { do { def = (i * 3 + 2 + ai) % CARS.length; ai++; } while (used.includes(def) && ai < 20); used.push(def); }
-    const row = Math.floor(i / 2), col = i % 2;
-    const c = { i, def, human, s: -8 - (2 - row) * 8.5, lane: col === 0 ? -1.5 : 1.5, laneT: col === 0 ? -1.5 : 1.5, v: 0, lap: 0, finished: false, finT: 0, boostT: 0, nitro: 100, nitroOn: false, air: false, airT: 0, airDur: 0, airFrom: 0, airTo: 0, airH: 0, lastKind: 'road', hitBoost: 0, loops: 0, inLoop: false, upside: false, aiLaneT: 0, aiSeed: rnd() * 10, rank: i + 1, input: { steer: 0, gas: false, brake: false, nitro: false }, mesh: null, y: 0, jumps: 0, tubeT: 0 };
+    const row = Math.floor(i / NLANES);
+    const c = { i, def, human, s: -10 - (1 - row) * 11, lane: laneCenter(i % NLANES), laneT: laneCenter(i % NLANES), homeLane: i % NLANES, v: 0, lap: 0, finished: false, finT: 0, boostT: 0, nitro: 100, nitroOn: false, air: false, airT: 0, airDur: 0, airFrom: 0, airTo: 0, airH: 0, lastKind: 'road', hitBoost: 0, loops: 0, inLoop: false, upside: false, aiLaneT: 0, aiSeed: rnd() * 10, rank: i + 1, input: { steer: 0, gas: false, brake: false, nitro: false }, mesh: null, y: 0, jumps: 0, tubeT: 0 };
     c.mesh = buildCar(CARS[def], carLabel(c));
     scene.add(c.mesh);
     W.cars.push(c);
@@ -65,11 +65,11 @@ function stepCar(c, dt, ctrl) {
   let steer = ctrl.steer || 0;
   if (c.human < 0) {
     c.aiLaneT -= dt;
-    if (c.aiLaneT <= 0) { c.aiLaneT = 1.5 + rnd() * 2.5; c.laneT = (rnd() * 2 - 1) * LANE_MAX * 0.9; }
+    if (c.aiLaneT <= 0) { c.aiLaneT = 1.5 + rnd() * 2.5; c.laneT = laneCenter(Math.random() < 0.65 ? c.homeLane : Math.floor(rnd() * NLANES)); }
     // seek boost pads
-    for (const b of TRACK.boosts) { let d = b - c.s; if (d < -TRACK.len / 2) d += TRACK.len; if (d > 0 && d < 40) c.laneT = boostLane(b); }
+    for (const b of TRACK.boosts) { let d = b - c.s; if (d < -TRACK.len / 2) d += TRACK.len; if (d > 0 && d < 70) { const ls = boostLanesOf(b); if (!ls.includes(laneIndex(c.laneT))) { let bk = ls[0]; for (const q of ls) if (Math.abs(laneCenter(q) - c.lane) < Math.abs(laneCenter(bk) - c.lane)) bk = q; c.laneT = laneCenter(bk); } } }
   } else {
-    c.laneT = clamp(c.laneT + steer * 5.2 * dt, -LANE_MAX, LANE_MAX);
+    c.laneT = clamp(c.laneT + steer * 15 * dt, -LANE_MAX, LANE_MAX);
   }
   c.lane = lerp(c.lane, c.laneT, Math.min(1, dt * (c.human < 0 ? 2 : 9)));
   const prevS = c.s;
@@ -79,7 +79,7 @@ function stepCar(c, dt, ctrl) {
   const f = frameAt(c.s);
   for (const b of TRACK.boosts) {
     let d = Math.abs(c.s - b); d = Math.min(d, TRACK.len - d);
-    if (d < 3.2 && Math.abs(c.lane - boostLane(b)) < 2.0 && c.hitBoost <= 0) { c.boostT = 1.8; c.hitBoost = 2.5; if (isLocalCar(c)) { SFX.boost(); toast(c, '⚡ บูสต์สปีด!'); } }
+    if (d < 4.5 && boostLanesOf(b).includes(laneIndex(c.lane)) && c.hitBoost <= 0) { c.boostT = 1.8; c.hitBoost = 2.5; if (isLocalCar(c)) { SFX.boost(); toast(c, '⚡ บูสต์สปีด!'); } }
   }
   c.hitBoost -= dt;
   // loop / tube sounds
@@ -102,7 +102,9 @@ function stepCar(c, dt, ctrl) {
   c.upside = f.N.y < -0.2 && !c.air;
   if (f.kind === 'loop') W.maxLoopY = Math.max(W.maxLoopY, f.p.y);
 }
-function boostLane(b) { const k = Math.round(b) % 3; return k === 0 ? 0 : k === 1 ? -1.8 : 1.8; }
+function boostLane(b) { return laneCenter(boostLanesOf(b)[0]); }
+function boostIndex(b) { return TRACK.boosts.indexOf(b); }
+function boostLanesOf(b) { const k = TRACK.boosts.indexOf(b); return (TRACK.boostLanes && TRACK.boostLanes[k]) || [0, 1, 2, 3, 4, 5]; }
 
 function finishCar(c) {
   c.finished = true; c.finT = W.time;
@@ -123,11 +125,12 @@ function separate() {
   for (let i = 0; i < W.cars.length; i++) for (let j = i + 1; j < W.cars.length; j++) {
     const a = W.cars[i], b = W.cars[j];
     let ds = a.s - b.s; if (ds > TRACK.len / 2) ds -= TRACK.len; if (ds < -TRACK.len / 2) ds += TRACK.len;
-    if (Math.abs(ds) < 4.6 && Math.abs(a.lane - b.lane) < 1.9 && !a.air && !b.air) {
-      const push = (1.9 - Math.abs(a.lane - b.lane)) * 0.5;
+    // multi-lane raceway: cars in different dedicated lanes never touch; only cars sharing a lane bump gently
+    if (Math.abs(ds) < 5.2 && Math.abs(a.lane - b.lane) < 3.4 && !a.air && !b.air) {
+      const push = (3.4 - Math.abs(a.lane - b.lane)) * 0.5;
       const sg = a.lane >= b.lane ? 1 : -1;
       a.lane = clamp(a.lane + sg * push * 0.3, -LANE_MAX, LANE_MAX); b.lane = clamp(b.lane - sg * push * 0.3, -LANE_MAX, LANE_MAX);
-      if (Math.abs(a.lane - b.lane) < 1.9) { if (ds > 0) b.v *= 0.985; else a.v *= 0.985; }
+      if (Math.abs(a.lane - b.lane) < 3.0) { if (ds > 0) b.v *= 0.985; else a.v *= 0.985; }
     }
   }
 }

@@ -1,13 +1,19 @@
 // ===================== TRACK: turtle pieces -> closed spline -> parallel-transport frames =====================
-const HW = 4.4;          // half track width
-const LANE_MAX = 2.9;    // max lateral offset
+// MEGA multi-lane super raceway: 6 racers = 6 dedicated parallel lanes (รางที่ 1 .. รางที่ 6)
+const NLANES = 6;
+const LANE_W = 8.4;      // width of one dedicated lane (widest toy car ~7.1)
+const HW = NLANES * LANE_W / 2; // half track width = 25.2 (was 4.4)
+const LANE_MAX = HW - 3.4;      // max lateral offset (was 2.9)
+const TS = 1.9;          // overall track size scale (length, turns, loops, tubes, jumps)
+function laneCenter(k) { return -HW + LANE_W * (k + 0.5); }
+function laneIndex(lat) { return clamp(Math.floor((lat + HW) / LANE_W), 0, NLANES - 1); }
 const BASE_Y = 1.6;      // track height above floor on straights
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // turtle pieces in the ground plane (heading 0 = +Z)
 function turtlePieces(pieces, opt) {
   opt = opt || {};
-  const U = opt.unit || 26, R = opt.radius || 24;
+  const U = opt.unit || 26 * TS, R = opt.radius || 24 * TS;
   let x = 0, z = 0, h = 0, y = BASE_Y, prevP = '';
   const nodes = [];
   const push = (kind, bank, extra) => nodes.push(Object.assign({ x, y, z, h, kind: kind || 'road', bank: bank || 0 }, extra || {}));
@@ -29,11 +35,11 @@ function turtlePieces(pieces, opt) {
     } else if (p === 'O') {
       // consecutive loops would otherwise sit on the same circle (a loop returns to its entry)
       if (prevP === 'O') {
-        const adv = (opt.loopR || 15) * 2 + 10, nA = 4;
+        const adv = (opt.loopR || 15 * TS) * 2 + 10 * TS, nA = 4;
         for (let i = 1; i <= nA; i++) { fwd(adv / nA); push('road', 0); }
       }
       push('road', 0);
-      const RL = opt.loopR || 15, n = 40;
+      const RL = opt.loopR || 15 * TS, n = 48;
       const x0 = x, z0 = z, h0 = h;
       for (let i = 1; i <= n; i++) {
         const a = Math.PI * 2 * i / n;
@@ -43,7 +49,7 @@ function turtlePieces(pieces, opt) {
       }
       y = BASE_Y; push('road', 0);
     } else if (p === 'C') {
-      const len = opt.cork || 64, rc = 3.4, n = 36;
+      const len = opt.cork || 64 * TS, rc = 3.4 * 1.6, n = 48;
       const x0 = x, z0 = z, h0 = h;
       for (let i = 1; i <= n; i++) {
         const u = i / n, a = Math.PI * 2 * u;
@@ -56,12 +62,12 @@ function turtlePieces(pieces, opt) {
       y = BASE_Y;
     } else if (p === 'J') {
       const n = 5;
-      for (let i = 1; i <= n; i++) { fwd(4); y = BASE_Y + 7 * Math.pow(i / n, 1.6); push('ramp', 0); }
+      for (let i = 1; i <= n; i++) { fwd(4 * TS); y = BASE_Y + 7 * TS * Math.pow(i / n, 1.6); push('ramp', 0); }
       // gap
-      const gap = 30, steps = 6;
-      for (let i = 1; i <= steps; i++) { fwd(gap / steps); const u = i / steps; y = BASE_Y + 7 + 5 * Math.sin(Math.PI * u) - 5.5 * u; push('air', 0, { gap: true }); }
-      y = BASE_Y + 1.5;
-      for (let i = 1; i <= 4; i++) { fwd(4); y = lerp(BASE_Y + 1.5, BASE_Y, i / 4); push('land', 0); }
+      const gap = 30 * TS, steps = 8;
+      for (let i = 1; i <= steps; i++) { fwd(gap / steps); const u = i / steps; y = BASE_Y + (7 + 5 * Math.sin(Math.PI * u) - 5.5 * u) * TS; push('air', 0, { gap: true }); }
+      y = BASE_Y + 1.5 * TS;
+      for (let i = 1; i <= 4; i++) { fwd(4 * TS); y = lerp(BASE_Y + 1.5 * TS, BASE_Y, i / 4); push('land', 0); }
     }
     prevP = p;
   }
@@ -85,16 +91,16 @@ const TRACK = { frames: [], len: 0, nodes: [], pieces: [], idx: 0, boosts: [], g
 function buildTrackData(idx, piecesOverride) {
   let pieces = piecesOverride || presetPieces(idx);
   if (!pieces || pieces.length < 2) pieces = ['L', 'L', 'L', 'L'];
-  let nodes = turtlePieces(pieces, idx === 2 ? { loopR: 18 } : {});
+  let nodes = turtlePieces(pieces, idx === 2 ? { loopR: 18 * TS } : {});
   // drop last node if it coincides with first
   const first = nodes[0];
   const last = nodes[nodes.length - 1];
-  if (Math.hypot(last.x - first.x, last.z - first.z, last.y - first.y) < 3) nodes.pop();
+  if (Math.hypot(last.x - first.x, last.z - first.z, last.y - first.y) < 3 * TS) nodes.pop();
   // auto-close custom tracks: if the end is far from start or heading differs, insert a smooth return using extra nodes
   let closed = true;
   const endD = Math.hypot(last.x - first.x, last.z - first.z);
   const dh = Math.abs(angDiff(last.h, first.h));
-  if (endD > 8 || dh > 0.3) {
+  if (endD > 8 * TS || dh > 0.3) {
     closed = false;
     // add return nodes: go forward a bit, then curve around outside back to start
     const ret = closePath(nodes);
@@ -173,6 +179,28 @@ function buildTrackData(idx, piecesOverride) {
   let inB = false, bs = 0, bn = 0;
   for (let i = 0; i < M; i++) { if (frames[i].kind === 'boost') { if (!inB) { inB = true; bs = 0; bn = 0; } bs += frames[i].s; bn++; } else if (inB) { TRACK.boosts.push(bs / bn); inB = false; } }
   if (inB) TRACK.boosts.push(bs / bn);
+  // plenty of extra ⚡ booster gates: spread along flat road sections, never on loops / tubes / jumps, spaced apart
+  {
+    const cand = [];
+    for (let i = 0; i < M; i++) {
+      const f = frames[i];
+      if (f.kind !== 'road' || f.N.y < 0.96 || Math.abs(f.bank || 0) > 0.08 || f.p.y > BASE_Y + 0.6) continue;
+      // must be inside a flat run (not right at a corner / loop entry)
+      let ok = true;
+      for (let k = -6; k <= 6 && ok; k++) { const g = frames[((i + k) % M + M) % M]; if (g.kind !== 'road' && g.kind !== 'boost') ok = false; }
+      if (ok) cand.push(f.s);
+    }
+    const dd = (x, y) => { let d = Math.abs(x - y); return Math.min(d, len - d); };
+    const SP = 55;
+    for (const cs of cand) {
+      if (TRACK.boosts.length >= 10) break;
+      if (dd(cs, 0) < 40) continue;
+      if (TRACK.boosts.every((b) => dd(b, cs) >= SP)) TRACK.boosts.push(cs);
+    }
+    TRACK.boosts.sort((x, y) => x - y);
+  }
+  // each booster gate serves 3 of the 6 lanes, alternating sides so both รางที่ 1 (left) and the right lanes get boosters
+  TRACK.boostLanes = TRACK.boosts.map((b, k) => (k % 2 === 0 ? [0, 2, 4] : [1, 3, 5]));
   const c = V3(0, 0, 0); frames.forEach((f) => c.add(f.p)); c.multiplyScalar(1 / M); TRACK.center = c;
   let rad = 0; frames.forEach((f) => { rad = Math.max(rad, Math.hypot(f.p.x - c.x, f.p.z - c.z)); }); TRACK.radius = rad;
   return TRACK;
@@ -180,9 +208,10 @@ function buildTrackData(idx, piecesOverride) {
 
 // Close an open path back to the start by snapping on turtle pieces (straights + 90° banked turns), choosing the
 // candidate route that stays clear of the pieces already built, so the return never lies on top of the outbound track.
+const CLEAR = 2 * HW + 8; // keep the wide return track clear of the outbound track
 function closePath(nodes) {
   const a = nodes[nodes.length - 1], b = nodes[0];
-  const R = 24;
+  const R = 24 * TS;
   const hi = (hh) => ((Math.round(hh / (Math.PI / 2)) % 4) + 4) % 4;
   // simulate a program of tokens: number = straight length, 'L'/'R' = quarter turn
   const simulate = (prog) => {
@@ -197,16 +226,16 @@ function closePath(nodes) {
   const clearScore = (pts) => {
     let pen = 0;
     for (const [px, pz] of pts) {
-      if (Math.hypot(px - a.x, pz - a.z) < 26 || Math.hypot(px - b.x, pz - b.z) < 26) continue;
+      if (Math.hypot(px - a.x, pz - a.z) < 26 * TS || Math.hypot(px - b.x, pz - b.z) < 26 * TS) continue;
       let md = 1e9; for (const n of nodes) md = Math.min(md, Math.hypot(n.x - px, n.z - pz));
-      if (md < 13) pen += (13 - md) * 4;
+      if (md < CLEAR) pen += (CLEAR - md) * 4;
     }
     return pen;
   };
   const rel = ((hi(b.h) - hi(a.h)) % 4 + 4) % 4;
   const cands = [];
-  const Ds = [0, 12, 26, 40, 60, 90, 130];
-  const Ws = [0, 10, 26, 44, 70, 100];
+  const Ds = [0, 12, 26, 40, 60, 90, 130].map((v) => v * TS);
+  const Ws = [0, 10, 26, 44, 70, 100].map((v) => v * TS);
   if (rel === 0) {
     for (const sg of ['L', 'R']) { const ot = sg === 'L' ? 'R' : 'L';
       for (const W of Ws) for (const u of Ds) {
@@ -234,13 +263,13 @@ function closePath(nodes) {
     // indices of straight tokens that can be solved: use the longest straight slot as free variable, scan values
     const idx = []; prog.forEach((t, i) => { if (typeof t === 'number') idx.push(i); });
     const trials = [prog.slice()];
-    for (const si of idx) for (let L = 0; L <= 400; L += 4) { const q = prog.slice(); q[si] = L; trials.push(q); }
-    if (idx.length > 1) for (const u of [0, 20, 40, 70]) for (let L = 0; L <= 400; L += 4) { const q = prog.slice(); q[idx[0]] = u; q[idx[idx.length - 1]] = L; trials.push(q); }
+    for (const si of idx) for (let L = 0; L <= 400 * TS; L += 4 * TS) { const q = prog.slice(); q[si] = L; trials.push(q); }
+    if (idx.length > 1) for (const u of [0, 20, 40, 70].map((v) => v * TS)) for (let L = 0; L <= 400 * TS; L += 4 * TS) { const q = prog.slice(); q[idx[0]] = u; q[idx[idx.length - 1]] = L; trials.push(q); }
     for (const q of trials) {
       const sim = simulate(q);
       if (hi0(sim.h) !== hi0(b.h)) continue;
       const err = Math.hypot(sim.x - b.x, sim.z - b.z);
-      if (err > 5.5) continue;
+      if (err > 5.5 * TS) continue;
       const score = clearScore(sim.pts) + sim.pts.length * 0.25;
       if (!best || score < best.score) best = { prog: q, score };
     }
@@ -249,7 +278,7 @@ function closePath(nodes) {
   const out = [];
   if (!best) {
     // fallback Hermite
-    const d = Math.hypot(b.x - a.x, b.z - a.z); const m = Math.max(30, d * 0.6);
+    const d = Math.hypot(b.x - a.x, b.z - a.z); const m = Math.max(30 * TS, d * 0.6);
     const t0 = { x: Math.sin(a.h) * m, z: Math.cos(a.h) * m }, t1 = { x: Math.sin(b.h) * m, z: Math.cos(b.h) * m };
     const n = Math.max(6, Math.ceil((d + m) / 6)); let px = a.x, pz = a.z;
     for (let i = 1; i < n; i++) { const t = i / n, t2 = t * t, t3 = t2 * t; const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
@@ -265,7 +294,7 @@ function closePath(nodes) {
     if (tk === 'L' || tk === 'R') { const sg = tk === 'L' ? -1 : 1, n = 9; for (let i = 1; i <= n; i++) { const step = R * (Math.PI / 2) / n; h += sg * (Math.PI / 2) / (2 * n); fwd(step); h += sg * (Math.PI / 2) / (2 * n); push('bank', sg * 0.95 * Math.pow(Math.sin(Math.PI * i / n), 0.6)); } }
     else { const n = Math.max(1, Math.round(tk / 7)); for (let i = 1; i <= n; i++) { fwd(tk / n); push('road', 0); } }
   }
-  if (out.length && Math.hypot(out[out.length - 1].x - b.x, out[out.length - 1].z - b.z) < 6) out.pop();
+  if (out.length && Math.hypot(out[out.length - 1].x - b.x, out[out.length - 1].z - b.z) < 6 * TS) out.pop();
   return out;
 }
 

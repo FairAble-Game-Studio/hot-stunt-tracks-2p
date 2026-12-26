@@ -31,6 +31,7 @@ input{font-family:inherit}
 .gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
 .card{background:#43246e;border:2.5px solid transparent;border-radius:12px;padding:4px 3px 5px;font-size:11.5px;font-weight:800;line-height:1.2;text-align:center;touch-action:pan-y;min-height:62px}
 .card .em{font-size:28px;display:block;line-height:1.25}
+.card img.carThumb{display:block;width:96px;max-width:100%;height:64px;object-fit:contain;margin:0 auto 1px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
 .card small{display:block;font-size:10px;color:#e0c8ff;font-weight:700}
 .card.on{border-color:#ffd54a;background:#7a3a12}
 .abil{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;font-size:11.5px}
@@ -332,15 +333,21 @@ const SFX = (() => {
 })();
 ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, () => SFX.init(), { passive: true }));
 // ===================== TRACK: turtle pieces -> closed spline -> parallel-transport frames =====================
-const HW = 4.4;          // half track width
-const LANE_MAX = 2.9;    // max lateral offset
+// MEGA multi-lane super raceway: 6 racers = 6 dedicated parallel lanes (รางที่ 1 .. รางที่ 6)
+const NLANES = 6;
+const LANE_W = 8.4;      // width of one dedicated lane (widest toy car ~7.1)
+const HW = NLANES * LANE_W / 2; // half track width = 25.2 (was 4.4)
+const LANE_MAX = HW - 3.4;      // max lateral offset (was 2.9)
+const TS = 1.9;          // overall track size scale (length, turns, loops, tubes, jumps)
+function laneCenter(k) { return -HW + LANE_W * (k + 0.5); }
+function laneIndex(lat) { return clamp(Math.floor((lat + HW) / LANE_W), 0, NLANES - 1); }
 const BASE_Y = 1.6;      // track height above floor on straights
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // turtle pieces in the ground plane (heading 0 = +Z)
 function turtlePieces(pieces, opt) {
   opt = opt || {};
-  const U = opt.unit || 26, R = opt.radius || 24;
+  const U = opt.unit || 26 * TS, R = opt.radius || 24 * TS;
   let x = 0, z = 0, h = 0, y = BASE_Y, prevP = '';
   const nodes = [];
   const push = (kind, bank, extra) => nodes.push(Object.assign({ x, y, z, h, kind: kind || 'road', bank: bank || 0 }, extra || {}));
@@ -362,11 +369,11 @@ function turtlePieces(pieces, opt) {
     } else if (p === 'O') {
       // consecutive loops would otherwise sit on the same circle (a loop returns to its entry)
       if (prevP === 'O') {
-        const adv = (opt.loopR || 15) * 2 + 10, nA = 4;
+        const adv = (opt.loopR || 15 * TS) * 2 + 10 * TS, nA = 4;
         for (let i = 1; i <= nA; i++) { fwd(adv / nA); push('road', 0); }
       }
       push('road', 0);
-      const RL = opt.loopR || 15, n = 40;
+      const RL = opt.loopR || 15 * TS, n = 48;
       const x0 = x, z0 = z, h0 = h;
       for (let i = 1; i <= n; i++) {
         const a = Math.PI * 2 * i / n;
@@ -376,7 +383,7 @@ function turtlePieces(pieces, opt) {
       }
       y = BASE_Y; push('road', 0);
     } else if (p === 'C') {
-      const len = opt.cork || 64, rc = 3.4, n = 36;
+      const len = opt.cork || 64 * TS, rc = 3.4 * 1.6, n = 48;
       const x0 = x, z0 = z, h0 = h;
       for (let i = 1; i <= n; i++) {
         const u = i / n, a = Math.PI * 2 * u;
@@ -389,12 +396,12 @@ function turtlePieces(pieces, opt) {
       y = BASE_Y;
     } else if (p === 'J') {
       const n = 5;
-      for (let i = 1; i <= n; i++) { fwd(4); y = BASE_Y + 7 * Math.pow(i / n, 1.6); push('ramp', 0); }
+      for (let i = 1; i <= n; i++) { fwd(4 * TS); y = BASE_Y + 7 * TS * Math.pow(i / n, 1.6); push('ramp', 0); }
       // gap
-      const gap = 30, steps = 6;
-      for (let i = 1; i <= steps; i++) { fwd(gap / steps); const u = i / steps; y = BASE_Y + 7 + 5 * Math.sin(Math.PI * u) - 5.5 * u; push('air', 0, { gap: true }); }
-      y = BASE_Y + 1.5;
-      for (let i = 1; i <= 4; i++) { fwd(4); y = lerp(BASE_Y + 1.5, BASE_Y, i / 4); push('land', 0); }
+      const gap = 30 * TS, steps = 8;
+      for (let i = 1; i <= steps; i++) { fwd(gap / steps); const u = i / steps; y = BASE_Y + (7 + 5 * Math.sin(Math.PI * u) - 5.5 * u) * TS; push('air', 0, { gap: true }); }
+      y = BASE_Y + 1.5 * TS;
+      for (let i = 1; i <= 4; i++) { fwd(4 * TS); y = lerp(BASE_Y + 1.5 * TS, BASE_Y, i / 4); push('land', 0); }
     }
     prevP = p;
   }
@@ -418,16 +425,16 @@ const TRACK = { frames: [], len: 0, nodes: [], pieces: [], idx: 0, boosts: [], g
 function buildTrackData(idx, piecesOverride) {
   let pieces = piecesOverride || presetPieces(idx);
   if (!pieces || pieces.length < 2) pieces = ['L', 'L', 'L', 'L'];
-  let nodes = turtlePieces(pieces, idx === 2 ? { loopR: 18 } : {});
+  let nodes = turtlePieces(pieces, idx === 2 ? { loopR: 18 * TS } : {});
   // drop last node if it coincides with first
   const first = nodes[0];
   const last = nodes[nodes.length - 1];
-  if (Math.hypot(last.x - first.x, last.z - first.z, last.y - first.y) < 3) nodes.pop();
+  if (Math.hypot(last.x - first.x, last.z - first.z, last.y - first.y) < 3 * TS) nodes.pop();
   // auto-close custom tracks: if the end is far from start or heading differs, insert a smooth return using extra nodes
   let closed = true;
   const endD = Math.hypot(last.x - first.x, last.z - first.z);
   const dh = Math.abs(angDiff(last.h, first.h));
-  if (endD > 8 || dh > 0.3) {
+  if (endD > 8 * TS || dh > 0.3) {
     closed = false;
     // add return nodes: go forward a bit, then curve around outside back to start
     const ret = closePath(nodes);
@@ -506,6 +513,28 @@ function buildTrackData(idx, piecesOverride) {
   let inB = false, bs = 0, bn = 0;
   for (let i = 0; i < M; i++) { if (frames[i].kind === 'boost') { if (!inB) { inB = true; bs = 0; bn = 0; } bs += frames[i].s; bn++; } else if (inB) { TRACK.boosts.push(bs / bn); inB = false; } }
   if (inB) TRACK.boosts.push(bs / bn);
+  // plenty of extra ⚡ booster gates: spread along flat road sections, never on loops / tubes / jumps, spaced apart
+  {
+    const cand = [];
+    for (let i = 0; i < M; i++) {
+      const f = frames[i];
+      if (f.kind !== 'road' || f.N.y < 0.96 || Math.abs(f.bank || 0) > 0.08 || f.p.y > BASE_Y + 0.6) continue;
+      // must be inside a flat run (not right at a corner / loop entry)
+      let ok = true;
+      for (let k = -6; k <= 6 && ok; k++) { const g = frames[((i + k) % M + M) % M]; if (g.kind !== 'road' && g.kind !== 'boost') ok = false; }
+      if (ok) cand.push(f.s);
+    }
+    const dd = (x, y) => { let d = Math.abs(x - y); return Math.min(d, len - d); };
+    const SP = 55;
+    for (const cs of cand) {
+      if (TRACK.boosts.length >= 10) break;
+      if (dd(cs, 0) < 40) continue;
+      if (TRACK.boosts.every((b) => dd(b, cs) >= SP)) TRACK.boosts.push(cs);
+    }
+    TRACK.boosts.sort((x, y) => x - y);
+  }
+  // each booster gate serves 3 of the 6 lanes, alternating sides so both รางที่ 1 (left) and the right lanes get boosters
+  TRACK.boostLanes = TRACK.boosts.map((b, k) => (k % 2 === 0 ? [0, 2, 4] : [1, 3, 5]));
   const c = V3(0, 0, 0); frames.forEach((f) => c.add(f.p)); c.multiplyScalar(1 / M); TRACK.center = c;
   let rad = 0; frames.forEach((f) => { rad = Math.max(rad, Math.hypot(f.p.x - c.x, f.p.z - c.z)); }); TRACK.radius = rad;
   return TRACK;
@@ -513,9 +542,10 @@ function buildTrackData(idx, piecesOverride) {
 
 // Close an open path back to the start by snapping on turtle pieces (straights + 90° banked turns), choosing the
 // candidate route that stays clear of the pieces already built, so the return never lies on top of the outbound track.
+const CLEAR = 2 * HW + 8; // keep the wide return track clear of the outbound track
 function closePath(nodes) {
   const a = nodes[nodes.length - 1], b = nodes[0];
-  const R = 24;
+  const R = 24 * TS;
   const hi = (hh) => ((Math.round(hh / (Math.PI / 2)) % 4) + 4) % 4;
   // simulate a program of tokens: number = straight length, 'L'/'R' = quarter turn
   const simulate = (prog) => {
@@ -530,16 +560,16 @@ function closePath(nodes) {
   const clearScore = (pts) => {
     let pen = 0;
     for (const [px, pz] of pts) {
-      if (Math.hypot(px - a.x, pz - a.z) < 26 || Math.hypot(px - b.x, pz - b.z) < 26) continue;
+      if (Math.hypot(px - a.x, pz - a.z) < 26 * TS || Math.hypot(px - b.x, pz - b.z) < 26 * TS) continue;
       let md = 1e9; for (const n of nodes) md = Math.min(md, Math.hypot(n.x - px, n.z - pz));
-      if (md < 13) pen += (13 - md) * 4;
+      if (md < CLEAR) pen += (CLEAR - md) * 4;
     }
     return pen;
   };
   const rel = ((hi(b.h) - hi(a.h)) % 4 + 4) % 4;
   const cands = [];
-  const Ds = [0, 12, 26, 40, 60, 90, 130];
-  const Ws = [0, 10, 26, 44, 70, 100];
+  const Ds = [0, 12, 26, 40, 60, 90, 130].map((v) => v * TS);
+  const Ws = [0, 10, 26, 44, 70, 100].map((v) => v * TS);
   if (rel === 0) {
     for (const sg of ['L', 'R']) { const ot = sg === 'L' ? 'R' : 'L';
       for (const W of Ws) for (const u of Ds) {
@@ -567,13 +597,13 @@ function closePath(nodes) {
     // indices of straight tokens that can be solved: use the longest straight slot as free variable, scan values
     const idx = []; prog.forEach((t, i) => { if (typeof t === 'number') idx.push(i); });
     const trials = [prog.slice()];
-    for (const si of idx) for (let L = 0; L <= 400; L += 4) { const q = prog.slice(); q[si] = L; trials.push(q); }
-    if (idx.length > 1) for (const u of [0, 20, 40, 70]) for (let L = 0; L <= 400; L += 4) { const q = prog.slice(); q[idx[0]] = u; q[idx[idx.length - 1]] = L; trials.push(q); }
+    for (const si of idx) for (let L = 0; L <= 400 * TS; L += 4 * TS) { const q = prog.slice(); q[si] = L; trials.push(q); }
+    if (idx.length > 1) for (const u of [0, 20, 40, 70].map((v) => v * TS)) for (let L = 0; L <= 400 * TS; L += 4 * TS) { const q = prog.slice(); q[idx[0]] = u; q[idx[idx.length - 1]] = L; trials.push(q); }
     for (const q of trials) {
       const sim = simulate(q);
       if (hi0(sim.h) !== hi0(b.h)) continue;
       const err = Math.hypot(sim.x - b.x, sim.z - b.z);
-      if (err > 5.5) continue;
+      if (err > 5.5 * TS) continue;
       const score = clearScore(sim.pts) + sim.pts.length * 0.25;
       if (!best || score < best.score) best = { prog: q, score };
     }
@@ -582,7 +612,7 @@ function closePath(nodes) {
   const out = [];
   if (!best) {
     // fallback Hermite
-    const d = Math.hypot(b.x - a.x, b.z - a.z); const m = Math.max(30, d * 0.6);
+    const d = Math.hypot(b.x - a.x, b.z - a.z); const m = Math.max(30 * TS, d * 0.6);
     const t0 = { x: Math.sin(a.h) * m, z: Math.cos(a.h) * m }, t1 = { x: Math.sin(b.h) * m, z: Math.cos(b.h) * m };
     const n = Math.max(6, Math.ceil((d + m) / 6)); let px = a.x, pz = a.z;
     for (let i = 1; i < n; i++) { const t = i / n, t2 = t * t, t3 = t2 * t; const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
@@ -598,7 +628,7 @@ function closePath(nodes) {
     if (tk === 'L' || tk === 'R') { const sg = tk === 'L' ? -1 : 1, n = 9; for (let i = 1; i <= n; i++) { const step = R * (Math.PI / 2) / n; h += sg * (Math.PI / 2) / (2 * n); fwd(step); h += sg * (Math.PI / 2) / (2 * n); push('bank', sg * 0.95 * Math.pow(Math.sin(Math.PI * i / n), 0.6)); } }
     else { const n = Math.max(1, Math.round(tk / 7)); for (let i = 1; i <= n; i++) { fwd(tk / n); push('road', 0); } }
   }
-  if (out.length && Math.hypot(out[out.length - 1].x - b.x, out[out.length - 1].z - b.z) < 6) out.pop();
+  if (out.length && Math.hypot(out[out.length - 1].x - b.x, out[out.length - 1].z - b.z) < 6 * TS) out.pop();
   return out;
 }
 
@@ -634,7 +664,7 @@ const cams = [new THREE.PerspectiveCamera(64, 1, 0.3, 3000), new THREE.Perspecti
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a6a4a, 1.05); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff4e0, 1.5); sun.position.set(120, 260, 80); scene.add(sun);
 const fill = new THREE.DirectionalLight(0xc8e0ff, 0.5); fill.position.set(-150, 120, -100); scene.add(fill);
-scene.fog = new THREE.Fog(0xf3dcc0, 500, 1400);
+scene.fog = new THREE.Fog(0xf3dcc0, 900, 2400);
 scene.background = new THREE.Color(0xf6e2c8);
 
 function canvasTex(w, h, draw, rx, ry) {
@@ -655,15 +685,15 @@ const checkerTex = canvasTex(128, 32, (g, w, h) => { for (let y = 0; y < 2; y++)
 
 const room = new THREE.Group(); scene.add(room);
 function buildRoom() {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshLambertMaterial({ map: floorTex }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshLambertMaterial({ map: floorTex }));
   floor.rotation.x = -Math.PI / 2; room.add(floor);
   const wallMat = new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.BackSide });
-  const walls = new THREE.Mesh(new THREE.CylinderGeometry(620, 620, 260, 40, 1, true), wallMat); walls.position.y = 130; room.add(walls);
-  const ceil = new THREE.Mesh(new THREE.CircleGeometry(620, 40), new THREE.MeshLambertMaterial({ color: 0xfff6e8 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = 260; room.add(ceil);
+  const walls = new THREE.Mesh(new THREE.CylinderGeometry(980, 980, 380, 48, 1, true), wallMat); walls.position.y = 190; room.add(walls);
+  const ceil = new THREE.Mesh(new THREE.CircleGeometry(980, 48), new THREE.MeshLambertMaterial({ color: 0xfff6e8 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = 380; room.add(ceil);
   // toy blocks, balls, teddy-ish props around the room
   const cols = [0xff3b3b, 0x2f8cff, 0xffd21a, 0x2ecc40, 0xff7a00, 0xb14cff];
   for (let i = 0; i < 46; i++) {
-    const a = i / 46 * Math.PI * 2 + rnd() * 0.1, r = 330 + rnd() * 230;
+    const a = i / 46 * Math.PI * 2 + rnd() * 0.1, r = 640 + rnd() * 280;
     const x = Math.cos(a) * r, z = Math.sin(a) * r, c = cols[i % cols.length];
     const k = i % 3;
     let m;
@@ -678,11 +708,18 @@ function buildRoom() {
 }
 buildRoom();
 function fitRug() {
-  const R = TRACK.radius + 40;
+  const R = TRACK.radius + HW + 50;
   room.getObjectByName('rug').scale.set(R, R, 1); room.getObjectByName('rug').position.set(TRACK.center.x, 0.03, TRACK.center.z);
   room.getObjectByName('rug2').scale.set(R, R, 1); room.getObjectByName('rug2').position.set(TRACK.center.x, 0.05, TRACK.center.z);
 }
 
+function textTex(txt, fg, bg) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 112; const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 112);
+  g.fillStyle = fg; g.font = 'bold 62px "Noto Sans Thai", "Thonburi", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(txt, 256, 60, 496);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 // ---------- track mesh ----------
 const trackGroup = new THREE.Group(); scene.add(trackGroup);
 const ORANGE = 0xff6a00, ORANGE_D = 0xe2540a;
@@ -743,7 +780,23 @@ function buildTrackMeshes() {
     // center dashed line
     const dash = run.map((i) => { const f = F[i]; return [P(f, -0.18, 0.08), P(f, 0.18, 0.08)]; });
     const dm = new THREE.Mesh(openStrip(dash, 2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, side: THREE.DoubleSide }));
+    dm.visible = false; // replaced by the multi-lane divider ridges
     trackGroup.add(dm);
+    // 6 dedicated lanes: painted lane colour strips + raised plastic divider ridges between lanes
+    const laneCols = [0x2f8cff, 0xff3b3b, 0x2ecc40, 0xffd21a, 0xb14cff, 0x00e5ff];
+    for (let k = 0; k < NLANES; k++) {
+      const c0 = laneCenter(k);
+      const stripe = run.map((i) => { const f = F[i]; return [P(f, c0 - 0.35, 0.07), P(f, c0 + 0.35, 0.07)]; });
+      trackGroup.add(new THREE.Mesh(openStrip(stripe, 2), new THREE.MeshBasicMaterial({ color: laneCols[k], side: THREE.DoubleSide, transparent: true, opacity: 0.55 })));
+    }
+    const divMat = new THREE.MeshPhongMaterial({ color: 0xfff200, shininess: 110, specular: 0x888844, side: THREE.DoubleSide });
+    const divMat2 = new THREE.MeshPhongMaterial({ color: 0x1f6fff, shininess: 110, specular: 0x444488, side: THREE.DoubleSide });
+    for (let k = 1; k < NLANES; k++) {
+      const d = -HW + LANE_W * k, mid = k === NLANES / 2;
+      const hgt = mid ? 1.5 : 0.85, w2 = mid ? 0.55 : 0.32;
+      const ridge = run.map((i) => { const f = F[i]; return [P(f, d - w2, 0), P(f, d - w2, hgt), P(f, d + w2, hgt + 0.08), P(f, d + w2, 0)]; });
+      trackGroup.add(new THREE.Mesh(openStrip(ridge, 4), mid ? divMat2 : divMat));
+    }
   }
   // connector clips (blue / yellow) every ~14 frames, support pillars
   const clipGeo = new THREE.BoxGeometry(1.4, 1.0, 2.2);
@@ -770,57 +823,90 @@ function buildTrackMeshes() {
     }
   }
   // loop supports: for loop frames near top, nothing extra
-  // booster gates
-  for (const bs of TRACK.boosts) {
+  // booster gates: glowing spinning rollers over the lanes that boost at this gate
+  const LANE_COLS = [0x2f8cff, 0xff3b3b, 0x2ecc40, 0xffd21a, 0xb14cff, 0x00e5ff];
+  TRACK.boosts.forEach((bs, bi) => {
     const f = frameAt(bs);
     const g = new THREE.Group();
+    const lanes = (TRACK.boostLanes && TRACK.boostLanes[bi]) || [0, 1, 2, 3, 4, 5];
     const mat = new THREE.MeshPhongMaterial({ color: 0x00e5ff, emissive: 0x0088aa, shininess: 100 });
-    for (const sg of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 7, 8), mat); post.position.set(sg * (HW + 0.8), 3.2, 0); g.add(post); }
-    const top = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 2.4, 1.2, 1.4), new THREE.MeshPhongMaterial({ color: 0xfff200, emissive: 0x886600 })); top.position.y = 6.8; g.add(top);
-    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, HW * 2, 12), new THREE.MeshPhongMaterial({ color: 0x39ff14, emissive: 0x117700 }));
-    roller.rotation.z = Math.PI / 2; roller.position.y = 5.2; g.add(roller); boostRollers.push(roller);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 - 0.4, 0.12, 6), new THREE.MeshBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.75 })); pad.position.y = 0.1; g.add(pad);
-    // arrows
-    for (let k = -1; k <= 1; k++) { const ar = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.2, 3), new THREE.MeshBasicMaterial({ color: 0xffffff })); ar.rotation.x = Math.PI / 2; ar.position.set(k * 2.6, 0.25, 0); g.add(ar); }
+    for (const sg of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 10, 8), mat); post.position.set(sg * (HW + 1.2), 4.6, 0); g.add(post); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 3.6, 1.8, 1.6), new THREE.MeshPhongMaterial({ color: 0xfff200, emissive: 0x886600 })); top.position.y = 9.6; g.add(top);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.2), new THREE.MeshBasicMaterial({ map: textTex('⚡ บูสเตอร์', '#fff200', '#1a1a1a'), transparent: true, side: THREE.DoubleSide }));
+    sign.position.set(0, 9.6, 0.9); g.add(sign);
+    const sign2 = sign.clone(); sign2.position.z = -0.9; sign2.rotation.y = Math.PI; g.add(sign2);
+    for (const k of lanes) {
+      const cx = laneCenter(k);
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, LANE_W - 1.2, 14), new THREE.MeshPhongMaterial({ color: bi % 2 ? 0x00e5ff : 0x39ff14, emissive: bi % 2 ? 0x006688 : 0x117700 }));
+      roller.rotation.z = Math.PI / 2; roller.position.set(cx, 6.6, 0); g.add(roller); boostRollers.push(roller);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(LANE_W - 1.0, 0.12, 8), new THREE.MeshBasicMaterial({ color: bi % 2 ? 0x00e5ff : 0x39ff14, transparent: true, opacity: 0.8 })); pad.position.set(cx, 0.1, 0); g.add(pad);
+      for (let q = -1; q <= 1; q++) { const ar = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 3), new THREE.MeshBasicMaterial({ color: 0xffffff })); ar.rotation.x = Math.PI / 2; ar.position.set(cx, 0.25, q * 2.6); g.add(ar); }
+    }
     q.setFromRotationMatrix(m4.makeBasis(f.B, f.N, f.T)); g.quaternion.copy(q); g.position.copy(f.p);
     trackGroup.add(g);
-  }
-  // corkscrew tubes: translucent glowing rings around tube frames
+  });
+  // corkscrew tubes: huge translucent glowing tube, wide enough for the 6-lane track and the chase camera
+  const TUBE_RX = HW + 7, TUBE_RY = 12, TUBE_CY = 3.2;
   let tubeRun = [];
   const flushTube = () => {
     if (tubeRun.length > 3) {
-      const ringMat = new THREE.MeshPhongMaterial({ color: 0x00e5ff, emissive: 0x005577, transparent: true, opacity: 0.38, side: THREE.DoubleSide, shininess: 120 });
+      const ringMat = new THREE.MeshPhongMaterial({ color: 0x00e5ff, emissive: 0x005577, transparent: true, opacity: 0.3, side: THREE.DoubleSide, shininess: 120 });
       const ringMat2 = new THREE.MeshPhongMaterial({ color: 0xff4fd8, emissive: 0x661144, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
       const shellRows = [];
       tubeRun.forEach((i, k) => {
-        const f = F[i]; const c = f.p.clone().addScaledVector(f.N, 1.2);
+        const f = F[i]; const c = f.p.clone().addScaledVector(f.N, TUBE_CY);
         const row = [];
-        for (let j = 0; j <= 18; j++) { const a = j / 18 * Math.PI * 2; row.push(c.clone().addScaledVector(f.B, Math.cos(a) * 6.4).addScaledVector(f.N, Math.sin(a) * 6.4)); }
+        for (let j = 0; j <= 28; j++) { const a = j / 28 * Math.PI * 2; row.push(c.clone().addScaledVector(f.B, Math.cos(a) * TUBE_RX).addScaledVector(f.N, Math.sin(a) * TUBE_RY)); }
         shellRows.push(row);
         if (k % 4 === 0) {
-          const pts = row;
-          const curve = new THREE.CatmullRomCurve3(pts, true);
-          const ring = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.38, 6, true), (k / 4) % 2 ? ringMat2 : new THREE.MeshPhongMaterial({ color: 0xfff200, emissive: 0x665500 }));
+          const curve = new THREE.CatmullRomCurve3(row, true);
+          const ring = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.6, 6, true), (k / 4) % 2 ? ringMat2 : new THREE.MeshPhongMaterial({ color: 0xfff200, emissive: 0x665500 }));
           trackGroup.add(ring);
         }
       });
-      trackGroup.add(new THREE.Mesh(openStrip(shellRows, 19), ringMat));
+      trackGroup.add(new THREE.Mesh(openStrip(shellRows, 29), ringMat));
     }
     tubeRun = [];
   };
   for (let i = 0; i < M; i++) { if (F[i].kind === 'tube') tubeRun.push(i); else flushTube(); }
   flushTube();
-  // start / finish line
+  // start / finish line with รางที่ 1 .. รางที่ 6 labels
   {
     const f = frameAt(0);
-    const fin = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 4), new THREE.MeshBasicMaterial({ map: checkerTex, side: THREE.DoubleSide }));
-    fin.position.copy(P(f, 0, 0.1)); q.setFromRotationMatrix(m4.makeBasis(f.B, f.T, f.N)); fin.quaternion.copy(q);
+    const fin = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, 5), new THREE.MeshBasicMaterial({ map: checkerTex, side: THREE.DoubleSide }));
+    fin.position.copy(P(f, 0, 0.1)); q.setFromRotationMatrix(m4.makeBasis(f.B, f.T.clone().negate(), f.N)); fin.quaternion.copy(q);
     trackGroup.add(fin);
     const gate = new THREE.Group();
-    for (const sg of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 0.8), new THREE.MeshLambertMaterial({ color: sg < 0 ? 0xff3b3b : 0x2f8cff })); post.position.set(sg * (HW + 1), 4.5, 0); gate.add(post); }
-    const ban = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 3, 2.2, 0.5), new THREE.MeshBasicMaterial({ map: checkerTex })); ban.position.y = 8.6; gate.add(ban);
+    for (const sg of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(1.2, 13, 1.2), new THREE.MeshLambertMaterial({ color: sg < 0 ? 0xff3b3b : 0x2f8cff })); post.position.set(sg * (HW + 1.4), 6.5, 0); gate.add(post); }
+    const ban = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 4, 3.0, 0.6), new THREE.MeshBasicMaterial({ map: checkerTex })); ban.position.y = 12.4; gate.add(ban);
     q.setFromRotationMatrix(m4.makeBasis(f.B, f.N, f.T)); gate.quaternion.copy(q); gate.position.copy(f.p);
     trackGroup.add(gate);
+    // lane labels painted just behind the start line (grid side)
+    for (let k = 0; k < NLANES; k++) {
+      const fs = frameAt(TRACK.len - 7);
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W - 1.2, 3.4), new THREE.MeshBasicMaterial({ map: textTex('รางที่ ' + (k + 1), '#ffffff', '#' + LANE_COLS[k].toString(16).padStart(6, '0')), transparent: true, side: THREE.DoubleSide }));
+      lab.position.copy(P(fs, laneCenter(k), 0.12));
+      q.setFromRotationMatrix(m4.makeBasis(fs.B, fs.T.clone().negate(), fs.N)); lab.quaternion.copy(q);
+      trackGroup.add(lab);
+    }
+  }
+  // split sections: central island sign  ⬅️ รางที่ 1 | รางที่ 6 ➡️  on the tall middle divider, on 2 flat straights
+  {
+    let placed = 0, lastS = -1e9;
+    for (let i = 0; i < M && placed < 2; i += 3) {
+      const f = F[i];
+      if (f.kind !== 'road' || f.N.y < 0.97 || f.p.y > BASE_Y + 0.6) continue;
+      if (f.s - lastS < TRACK.len / 3 || f.s < 30) continue;
+      const board = new THREE.Group();
+      const panelA = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.2), new THREE.MeshBasicMaterial({ map: textTex('⬅️ รางที่ 1 · 2 · 3 | รางที่ 4 · 5 · 6 ➡️', '#ffffff', '#1f3fa8'), side: THREE.DoubleSide }));
+      board.add(panelA);
+      const poleL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 0.4), new THREE.MeshLambertMaterial({ color: 0x333333 })); poleL.position.set(0, -2.4, -5); board.add(poleL);
+      const poleR = poleL.clone(); poleR.position.z = 5; board.add(poleR);
+      board.position.copy(P(f, 0, 4.2));
+      q.setFromRotationMatrix(m4.makeBasis(f.B, f.N, f.T)); board.quaternion.copy(q);
+      trackGroup.add(board);
+      placed++; lastS = f.s;
+    }
   }
   // jump landing arrows
   fitRug();
@@ -1083,8 +1169,8 @@ function resetRace(trackIdx, humans) {
     const h = humans.find((x) => x.i === i);
     if (h) { def = h.car; human = h.slot; }
     else { do { def = (i * 3 + 2 + ai) % CARS.length; ai++; } while (used.includes(def) && ai < 20); used.push(def); }
-    const row = Math.floor(i / 2), col = i % 2;
-    const c = { i, def, human, s: -8 - (2 - row) * 8.5, lane: col === 0 ? -1.5 : 1.5, laneT: col === 0 ? -1.5 : 1.5, v: 0, lap: 0, finished: false, finT: 0, boostT: 0, nitro: 100, nitroOn: false, air: false, airT: 0, airDur: 0, airFrom: 0, airTo: 0, airH: 0, lastKind: 'road', hitBoost: 0, loops: 0, inLoop: false, upside: false, aiLaneT: 0, aiSeed: rnd() * 10, rank: i + 1, input: { steer: 0, gas: false, brake: false, nitro: false }, mesh: null, y: 0, jumps: 0, tubeT: 0 };
+    const row = Math.floor(i / NLANES);
+    const c = { i, def, human, s: -10 - (1 - row) * 11, lane: laneCenter(i % NLANES), laneT: laneCenter(i % NLANES), homeLane: i % NLANES, v: 0, lap: 0, finished: false, finT: 0, boostT: 0, nitro: 100, nitroOn: false, air: false, airT: 0, airDur: 0, airFrom: 0, airTo: 0, airH: 0, lastKind: 'road', hitBoost: 0, loops: 0, inLoop: false, upside: false, aiLaneT: 0, aiSeed: rnd() * 10, rank: i + 1, input: { steer: 0, gas: false, brake: false, nitro: false }, mesh: null, y: 0, jumps: 0, tubeT: 0 };
     c.mesh = buildCar(CARS[def], carLabel(c));
     scene.add(c.mesh);
     W.cars.push(c);
@@ -1123,11 +1209,11 @@ function stepCar(c, dt, ctrl) {
   let steer = ctrl.steer || 0;
   if (c.human < 0) {
     c.aiLaneT -= dt;
-    if (c.aiLaneT <= 0) { c.aiLaneT = 1.5 + rnd() * 2.5; c.laneT = (rnd() * 2 - 1) * LANE_MAX * 0.9; }
+    if (c.aiLaneT <= 0) { c.aiLaneT = 1.5 + rnd() * 2.5; c.laneT = laneCenter(Math.random() < 0.65 ? c.homeLane : Math.floor(rnd() * NLANES)); }
     // seek boost pads
-    for (const b of TRACK.boosts) { let d = b - c.s; if (d < -TRACK.len / 2) d += TRACK.len; if (d > 0 && d < 40) c.laneT = boostLane(b); }
+    for (const b of TRACK.boosts) { let d = b - c.s; if (d < -TRACK.len / 2) d += TRACK.len; if (d > 0 && d < 70) { const ls = boostLanesOf(b); if (!ls.includes(laneIndex(c.laneT))) { let bk = ls[0]; for (const q of ls) if (Math.abs(laneCenter(q) - c.lane) < Math.abs(laneCenter(bk) - c.lane)) bk = q; c.laneT = laneCenter(bk); } } }
   } else {
-    c.laneT = clamp(c.laneT + steer * 5.2 * dt, -LANE_MAX, LANE_MAX);
+    c.laneT = clamp(c.laneT + steer * 15 * dt, -LANE_MAX, LANE_MAX);
   }
   c.lane = lerp(c.lane, c.laneT, Math.min(1, dt * (c.human < 0 ? 2 : 9)));
   const prevS = c.s;
@@ -1137,7 +1223,7 @@ function stepCar(c, dt, ctrl) {
   const f = frameAt(c.s);
   for (const b of TRACK.boosts) {
     let d = Math.abs(c.s - b); d = Math.min(d, TRACK.len - d);
-    if (d < 3.2 && Math.abs(c.lane - boostLane(b)) < 2.0 && c.hitBoost <= 0) { c.boostT = 1.8; c.hitBoost = 2.5; if (isLocalCar(c)) { SFX.boost(); toast(c, '⚡ บูสต์สปีด!'); } }
+    if (d < 4.5 && boostLanesOf(b).includes(laneIndex(c.lane)) && c.hitBoost <= 0) { c.boostT = 1.8; c.hitBoost = 2.5; if (isLocalCar(c)) { SFX.boost(); toast(c, '⚡ บูสต์สปีด!'); } }
   }
   c.hitBoost -= dt;
   // loop / tube sounds
@@ -1160,7 +1246,9 @@ function stepCar(c, dt, ctrl) {
   c.upside = f.N.y < -0.2 && !c.air;
   if (f.kind === 'loop') W.maxLoopY = Math.max(W.maxLoopY, f.p.y);
 }
-function boostLane(b) { const k = Math.round(b) % 3; return k === 0 ? 0 : k === 1 ? -1.8 : 1.8; }
+function boostLane(b) { return laneCenter(boostLanesOf(b)[0]); }
+function boostIndex(b) { return TRACK.boosts.indexOf(b); }
+function boostLanesOf(b) { const k = TRACK.boosts.indexOf(b); return (TRACK.boostLanes && TRACK.boostLanes[k]) || [0, 1, 2, 3, 4, 5]; }
 
 function finishCar(c) {
   c.finished = true; c.finT = W.time;
@@ -1181,11 +1269,12 @@ function separate() {
   for (let i = 0; i < W.cars.length; i++) for (let j = i + 1; j < W.cars.length; j++) {
     const a = W.cars[i], b = W.cars[j];
     let ds = a.s - b.s; if (ds > TRACK.len / 2) ds -= TRACK.len; if (ds < -TRACK.len / 2) ds += TRACK.len;
-    if (Math.abs(ds) < 4.6 && Math.abs(a.lane - b.lane) < 1.9 && !a.air && !b.air) {
-      const push = (1.9 - Math.abs(a.lane - b.lane)) * 0.5;
+    // multi-lane raceway: cars in different dedicated lanes never touch; only cars sharing a lane bump gently
+    if (Math.abs(ds) < 5.2 && Math.abs(a.lane - b.lane) < 3.4 && !a.air && !b.air) {
+      const push = (3.4 - Math.abs(a.lane - b.lane)) * 0.5;
       const sg = a.lane >= b.lane ? 1 : -1;
       a.lane = clamp(a.lane + sg * push * 0.3, -LANE_MAX, LANE_MAX); b.lane = clamp(b.lane - sg * push * 0.3, -LANE_MAX, LANE_MAX);
-      if (Math.abs(a.lane - b.lane) < 1.9) { if (ds > 0) b.v *= 0.985; else a.v *= 0.985; }
+      if (Math.abs(a.lane - b.lane) < 3.0) { if (ds > 0) b.v *= 0.985; else a.v *= 0.985; }
     }
   }
 }
@@ -1586,7 +1675,7 @@ function renderMenu() {
   if (tab === 'car') {
     const idx = CARS.map((c, i) => i).filter((i) => carCat === 0 || CARS[i].cat === carCat - 1);
     g.innerHTML = '<div class="cats">' + CAR_CATS.map((n, k) => '<button class="cat ' + (carCat === k ? 'on' : '') + '" data-c="' + k + '">' + (k === 0 ? n + ' (' + CARS.length + ' คัน)' : n) + '</button>').join('') + '</div>' +
-      '<div class="gh">🏎️ เลือกรถของเล่น · Choose your toy stunt car</div><div class="gr">' + idx.map((i) => { const c = CARS[i]; return '<button class="card ' + (S.car === i ? 'on' : '') + '" data-s="' + i + '"><span class="em">' + c.em + '</span>' + c.th + '<small>' + c.en + '</small></button>'; }).join('') + '</div>';
+      '<div class="gh">🏎️ เลือกรถของเล่น · Choose your toy stunt car</div><div class="gr">' + idx.map((i) => { const c = CARS[i]; return '<button class="card ' + (S.car === i ? 'on' : '') + '" data-s="' + i + '">' + (CAR_THUMBS[i] ? '<img class="carThumb" alt="' + c.th + '" src="' + CAR_THUMBS[i] + '">' : '<span class="em">' + c.em + '</span>') + c.th + '<small>' + c.en + '</small></button>'; }).join('') + '</div>';
   } else if (tab === 'trk') g.innerHTML = '<div class="gh">🧡 เลือกลูกราง · Choose a stunt track</div><div class="gr">' + TRACKS.map((s, i) => '<button class="card ' + (S.track === i ? 'on' : '') + '" data-w="' + i + '"><span class="em">' + s.em + '</span>' + s.th + '<small>' + s.en + '</small><small>' + s.desc + '</small></button>').join('') + '</div>' + (S.track === 3 ? '<div class="row" style="margin-top:6px"><button class="sm or" id="bBuild">🛠️ เปิดตัวต่อราง · Open Track Builder</button></div>' : '');
   else g.innerHTML = '<div class="gh">📖 วิธีเล่น · How to play</div><div class="abil">' +
     '<div>◀ ▶ <b>ซ้าย / ขวา</b> เปลี่ยนเลนบนรางส้ม · <b>↑ เร่ง</b> · <b>↓ เบรก</b></div>' +
@@ -1658,6 +1747,45 @@ $('bPlay').onclick = () => {
   S.track = 3; G.builder = false; hide('buildOv'); saveSel();
   G.state = 'play'; startGame(builderPlay, builderOpt || {});
 };
+
+// ===================== REAL 3D CAR THUMBNAILS (rendered from each car's actual 3D model) =====================
+const CAR_THUMBS = [];
+let thR = null, thScene = null, thCam = null, thIdx = 0;
+const thCv = document.createElement('canvas'); thCv.width = 192; thCv.height = 128;
+function carThumbStep() {
+  if (thIdx >= CARS.length) return;
+  try {
+    if (!thR) {
+      thR = new THREE.WebGLRenderer({ canvas: thCv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+      thR.setSize(192, 128, false); thR.setClearColor(0x000000, 0); thR.outputColorSpace = THREE.SRGBColorSpace;
+      thScene = new THREE.Scene();
+      thScene.add(new THREE.HemisphereLight(0xffffff, 0x8a6a4a, 2.2));
+      const l = new THREE.DirectionalLight(0xffffff, 2.4); l.position.set(5, 8, 7); thScene.add(l);
+      const l2 = new THREE.DirectionalLight(0xc8e0ff, 0.9); l2.position.set(-6, 4, -5); thScene.add(l2);
+      thCam = new THREE.PerspectiveCamera(30, 192 / 128, 0.1, 200);
+    }
+    const i = thIdx++;
+    const m = buildCar(CARS[i], null);
+    thScene.add(m); m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m), ctr = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const R = Math.max(sz.x, sz.y, sz.z, 3);
+    // cool 3/4 front angle
+    thCam.position.set(ctr.x + R * 1.25, ctr.y + R * 0.85, ctr.z + R * 1.55);
+    thCam.lookAt(ctr.x, ctr.y + sz.y * 0.05, ctr.z);
+    thR.render(thScene, thCam);
+    CAR_THUMBS[i] = thCv.toDataURL('image/png');
+    thScene.remove(m);
+    m.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  } catch (e) { thIdx = CARS.length; }
+  if ((thIdx % 6 === 0 || thIdx >= CARS.length) && G.state === 'menu' && tab === 'car') {
+    const g = $('grid'), keep = g.scrollTop;
+    g.querySelectorAll('.card[data-s]').forEach((b) => {
+      const i = +b.dataset.s, em = b.querySelector('.em');
+      if (em && CAR_THUMBS[i]) { const im = document.createElement('img'); im.className = 'carThumb'; im.alt = CARS[i].th; im.src = CAR_THUMBS[i]; em.replaceWith(im); }
+    });
+    g.scrollTop = keep;
+  }
+}
 
 // ===================== FLOW & MAIN LOOP =====================
 let menuCar = null, menuCarDef = -1;
@@ -1744,7 +1872,7 @@ function tutTick(dt) {
 let last = performance.now(), endCheck = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = Math.min(0.25, (now - last) / 1000); // keep real-time speed on slow / software-GL devices last = now;
   if (G.state === 'play') {
     if (!G.paused) {
       if (isAuthority()) simStep(dt);
@@ -1758,6 +1886,7 @@ function frame(now) {
     netTick(dt);
     updateHUD(dt);
   } else {
+    carThumbStep();
     if (!G.builder && menuCar) { for (const w of menuCar.userData.wheels) w.rotation.x += dt * 2; }
   }
   const n = G.state === 'play' ? G.rects.length : 1;
@@ -1779,7 +1908,7 @@ if (location.protocol !== 'file:') { $('mf').href = 'manifest.json'; if ('servic
 bootRejoin();
 
 // debug/test API
-window.__C = { G, W, S, NET, TRACK, CARS, TRACKS, PIECES, PINS, startGame, openBuilder, frameAt, paneCar, buildCar, scene, renderer };
+window.__C = { G, W, S, NET, TRACK, CARS, TRACKS, PIECES, PINS, startGame, openBuilder, frameAt, paneCar, buildCar, scene, renderer, get CAR_THUMBS() { return CAR_THUMBS; }, laneCenter, laneIndex, NLANES, HW, LANE_W };
 </script>
 </body>
 </html>

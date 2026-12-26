@@ -84,7 +84,7 @@ function tutTick(dt) {
 let last = performance.now(), endCheck = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = Math.min(0.25, (now - last) / 1000); // keep real-time speed on slow / software-GL devices last = now;
   if (G.state === 'play') {
     if (!G.paused) {
       if (isAuthority()) simStep(dt);
@@ -98,6 +98,7 @@ function frame(now) {
     netTick(dt);
     updateHUD(dt);
   } else {
+    carThumbStep();
     if (!G.builder && menuCar) { for (const w of menuCar.userData.wheels) w.rotation.x += dt * 2; }
   }
   const n = G.state === 'play' ? G.rects.length : 1;
@@ -119,7 +120,7 @@ if (location.protocol !== 'file:') { $('mf').href = 'manifest.json'; if ('servic
 bootRejoin();
 
 // debug/test API
-window.__C = { G, W, S, NET, TRACK, CARS, TRACKS, PIECES, PINS, startGame, openBuilder, frameAt, paneCar, buildCar, scene, renderer };
+window.__C = { G, W, S, NET, TRACK, CARS, TRACKS, PIECES, PINS, startGame, openBuilder, frameAt, paneCar, buildCar, scene, renderer, get CAR_THUMBS() { return CAR_THUMBS; }, laneCenter, laneIndex, NLANES, HW, LANE_W };
 </script>
 </body>
 </html>

@@ -131,7 +131,7 @@ function renderMenu() {
   if (tab === 'car') {
     const idx = CARS.map((c, i) => i).filter((i) => carCat === 0 || CARS[i].cat === carCat - 1);
     g.innerHTML = '<div class="cats">' + CAR_CATS.map((n, k) => '<button class="cat ' + (carCat === k ? 'on' : '') + '" data-c="' + k + '">' + (k === 0 ? n + ' (' + CARS.length + ' คัน)' : n) + '</button>').join('') + '</div>' +
-      '<div class="gh">🏎️ เลือกรถของเล่น · Choose your toy stunt car</div><div class="gr">' + idx.map((i) => { const c = CARS[i]; return '<button class="card ' + (S.car === i ? 'on' : '') + '" data-s="' + i + '"><span class="em">' + c.em + '</span>' + c.th + '<small>' + c.en + '</small></button>'; }).join('') + '</div>';
+      '<div class="gh">🏎️ เลือกรถของเล่น · Choose your toy stunt car</div><div class="gr">' + idx.map((i) => { const c = CARS[i]; return '<button class="card ' + (S.car === i ? 'on' : '') + '" data-s="' + i + '">' + (CAR_THUMBS[i] ? '<img class="carThumb" alt="' + c.th + '" src="' + CAR_THUMBS[i] + '">' : '<span class="em">' + c.em + '</span>') + c.th + '<small>' + c.en + '</small></button>'; }).join('') + '</div>';
   } else if (tab === 'trk') g.innerHTML = '<div class="gh">🧡 เลือกลูกราง · Choose a stunt track</div><div class="gr">' + TRACKS.map((s, i) => '<button class="card ' + (S.track === i ? 'on' : '') + '" data-w="' + i + '"><span class="em">' + s.em + '</span>' + s.th + '<small>' + s.en + '</small><small>' + s.desc + '</small></button>').join('') + '</div>' + (S.track === 3 ? '<div class="row" style="margin-top:6px"><button class="sm or" id="bBuild">🛠️ เปิดตัวต่อราง · Open Track Builder</button></div>' : '');
   else g.innerHTML = '<div class="gh">📖 วิธีเล่น · How to play</div><div class="abil">' +
     '<div>◀ ▶ <b>ซ้าย / ขวา</b> เปลี่ยนเลนบนรางส้ม · <b>↑ เร่ง</b> · <b>↓ เบรก</b></div>' +
@@ -203,3 +203,42 @@ $('bPlay').onclick = () => {
   S.track = 3; G.builder = false; hide('buildOv'); saveSel();
   G.state = 'play'; startGame(builderPlay, builderOpt || {});
 };
+
+// ===================== REAL 3D CAR THUMBNAILS (rendered from each car's actual 3D model) =====================
+const CAR_THUMBS = [];
+let thR = null, thScene = null, thCam = null, thIdx = 0;
+const thCv = document.createElement('canvas'); thCv.width = 192; thCv.height = 128;
+function carThumbStep() {
+  if (thIdx >= CARS.length) return;
+  try {
+    if (!thR) {
+      thR = new THREE.WebGLRenderer({ canvas: thCv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+      thR.setSize(192, 128, false); thR.setClearColor(0x000000, 0); thR.outputColorSpace = THREE.SRGBColorSpace;
+      thScene = new THREE.Scene();
+      thScene.add(new THREE.HemisphereLight(0xffffff, 0x8a6a4a, 2.2));
+      const l = new THREE.DirectionalLight(0xffffff, 2.4); l.position.set(5, 8, 7); thScene.add(l);
+      const l2 = new THREE.DirectionalLight(0xc8e0ff, 0.9); l2.position.set(-6, 4, -5); thScene.add(l2);
+      thCam = new THREE.PerspectiveCamera(30, 192 / 128, 0.1, 200);
+    }
+    const i = thIdx++;
+    const m = buildCar(CARS[i], null);
+    thScene.add(m); m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m), ctr = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const R = Math.max(sz.x, sz.y, sz.z, 3);
+    // cool 3/4 front angle
+    thCam.position.set(ctr.x + R * 1.25, ctr.y + R * 0.85, ctr.z + R * 1.55);
+    thCam.lookAt(ctr.x, ctr.y + sz.y * 0.05, ctr.z);
+    thR.render(thScene, thCam);
+    CAR_THUMBS[i] = thCv.toDataURL('image/png');
+    thScene.remove(m);
+    m.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  } catch (e) { thIdx = CARS.length; }
+  if ((thIdx % 6 === 0 || thIdx >= CARS.length) && G.state === 'menu' && tab === 'car') {
+    const g = $('grid'), keep = g.scrollTop;
+    g.querySelectorAll('.card[data-s]').forEach((b) => {
+      const i = +b.dataset.s, em = b.querySelector('.em');
+      if (em && CAR_THUMBS[i]) { const im = document.createElement('img'); im.className = 'carThumb'; im.alt = CARS[i].th; im.src = CAR_THUMBS[i]; em.replaceWith(im); }
+    });
+    g.scrollTop = keep;
+  }
+}
