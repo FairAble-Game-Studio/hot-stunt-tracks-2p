@@ -1,6 +1,6 @@
 // ===================== RACE SIMULATION =====================
 const W = { cars: [], time: 0, cd: 3.2, phase: 'count', over: false, results: [], trackIdx: 0, maxLoopY: 0, events: [] };
-const BASE_SPEED = 34;
+const BASE_SPEED = 23;   // was 34: slower, controllable pace for young players
 function isAuthority() { return !(G.play === 'online' && !NET.isHost); }
 
 function carLabel(c) {
@@ -48,19 +48,43 @@ function stepCar(c, dt, ctrl) {
   const racing = W.phase === 'race' || (W.phase === 'done');
   const D = CARS[c.def];
   if (!racing) { c.v = 0; return; }
-  if (c.finished) { c.v = lerp(c.v, 16, dt * 0.8); }
-  else {
-    const gas = ctrl.gas || c.human < 0;
-    let target = gas ? BASE_SPEED * D.speed : 15;
-    if (ctrl.brake) target = 8;
-    if (c.human < 0) target = BASE_SPEED * (0.86 + 0.1 * Math.sin(W.time * 0.3 + c.aiSeed)) * (c.rank === 1 && W.time > 10 ? 0.97 : 1.0);
-    if (c.boostT > 0) { target *= 1.38; c.boostT -= dt; }
+  if (c.finished) {
+    // after the finish: gently coast to a full stop
+    c.v = Math.max(0, c.v - 10 * dt);
+    if (c.v < 0.1) c.v = 0;
+  } else if (c.human < 0) {
+    // AI rivals drive themselves at a kid-friendly pace (80%..92% of base speed)
+    let target = BASE_SPEED * (0.86 + 0.06 * Math.sin(W.time * 0.3 + c.aiSeed)) * (c.rank === 1 && W.time > 10 ? 0.97 : 1.0);
+    if (c.boostT > 0) { target *= 1.2; c.boostT -= dt; }
     c.nitroOn = false;
-    if (ctrl.nitro && c.nitro > 1 && !ctrl.brake) { target *= 1.32; c.nitro = Math.max(0, c.nitro - 38 * dt); c.nitroOn = true; }
-    else c.nitro = Math.min(100, c.nitro + 7 * dt);
-    const acc = (target > c.v ? 16 : 26) * D.accel;
+    c.nitro = Math.min(100, c.nitro + 7 * dt);
+    const acc = (target > c.v ? 12 : 26) * D.accel;
     c.v += clamp(target - c.v, -acc * dt, acc * dt);
+  } else {
+    // human player: the car only moves while the player holds gas / nitro (never drives by itself)
+    const gas = !!ctrl.gas, brake = !!ctrl.brake;
+    const nitro = !!ctrl.nitro && c.nitro > 1 && !brake;
+    const top = BASE_SPEED * D.speed;
+    let target = (gas || nitro) ? top : 0;
+    if (brake) target = 0;
+    if (c.boostT > 0) {
+      // booster push only carries a car that is already rolling (a parked car is never launched)
+      if (!brake && c.v > 3) { target = Math.max(target, top * 1.12); target *= 1.18; }
+      c.boostT -= dt;
+    }
+    c.nitroOn = false;
+    if (nitro) { target *= 1.18; c.nitro = Math.max(0, c.nitro - 38 * dt); c.nitroOn = true; }
+    else c.nitro = Math.min(100, c.nitro + 7 * dt);
+    let acc;
+    if (target > c.v) acc = 12 * D.accel;          // smooth build-up
+    else if (brake) acc = 38 * D.accel;             // crisp braking to a full stop
+    else acc = 14;                                  // natural rolling coast down to 0
+    c.v += clamp(target - c.v, -acc * dt, acc * dt);
+    if (target === 0 && c.v < 0.1) c.v = 0;
+    if (c.v < 0) c.v = 0;
   }
+  // mid-air over a jump gap: keep enough forward speed to finish the jump arc instead of freezing in the air
+  if (c.air && c.v < 14) c.v = 14;
   // steering
   let steer = ctrl.steer || 0;
   if (c.human < 0) {
@@ -79,7 +103,7 @@ function stepCar(c, dt, ctrl) {
   const f = frameAt(c.s);
   for (const b of TRACK.boosts) {
     let d = Math.abs(c.s - b); d = Math.min(d, TRACK.len - d);
-    if (d < 4.5 && boostLanesOf(b).includes(laneIndex(c.lane)) && c.hitBoost <= 0) { c.boostT = 1.8; c.hitBoost = 2.5; if (isLocalCar(c)) { SFX.boost(); toast(c, '⚡ บูสต์สปีด!'); } }
+    if (d < 4.5 && boostLanesOf(b).includes(laneIndex(c.lane)) && c.hitBoost <= 0 && c.v > 3) { c.boostT = 1.8; c.hitBoost = 2.5; if (isLocalCar(c)) { SFX.boost(); toast(c, '⚡ บูสต์สปีด!'); } }
   }
   c.hitBoost -= dt;
   // loop / tube sounds

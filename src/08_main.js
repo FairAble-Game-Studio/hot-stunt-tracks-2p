@@ -62,7 +62,7 @@ function showEnd() {
 
 // ---------- tutorial ----------
 const TUT = [
-  ['กด <b>↑ เร่ง</b> ค้างไว้ ให้รถออกตัว!', () => { const c = paneCar(0); return c.v > 20 && W.phase === 'race'; }],
+  ['กด <b>↑ เร่ง</b> ค้างไว้ ให้รถออกตัว!', () => { const c = paneCar(0); return c.v > 12 && W.phase === 'race'; }],
   ['เก่งมาก! กด <b>◀ ▶ ซ้าย / ขวา</b> เปลี่ยนเลน', () => tutSteer],
   ['⚡ กด <b>ไนโตร</b> เพื่อพุ่งเร็ว!', () => tutNitro],
   ['🔄 ขับผ่าน <b>ลูปตีลังกา</b> หรือ 🌀 ท่อหมุน ให้ได้!', () => { const c = paneCar(0); return c.loops > 0 || c.lastKind === 'tube' || tutT > 40; }],
